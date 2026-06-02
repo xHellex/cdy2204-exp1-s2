@@ -47,14 +47,14 @@ jobs:
         key: ${{ secrets.EC2_SSH_KEY }}
         script: |
           # Detiene y elimina el contenedor viejo si existe
-          sudo docker stop ms-administracion-archivos || true
-          sudo docker rm ms-administracion-archivos || true
+          docker stop ms-administracion-archivos || true
+          docker rm ms-administracion-archivos || true
           
           # Descarga la imagen más reciente
-          sudo docker pull ${{ secrets.DOCKERHUB_USERNAME }}/ms-administracion-archivos:latest
+          docker pull ${{ secrets.DOCKERHUB_USERNAME }}/ms-administracion-archivos:latest
           
           # Corre el nuevo contenedor inyectando las credenciales de AWS S3
-          sudo docker run -d -p 8080:8080 --name ms-administracion-archivos \
+          docker run -d -p 8080:8080 --name ms-administracion-archivos \
             -e AWS_ACCESS_KEY_ID="${{ secrets.AWS_ACCESS_KEY_ID }}" \
             -e AWS_SECRET_ACCESS_KEY="${{ secrets.AWS_SECRET_ACCESS_KEY }}" \
             -e AWS_SESSION_TOKEN="${{ secrets.AWS_SESSION_TOKEN }}" \
