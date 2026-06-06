@@ -1,68 +1,74 @@
 package cl.duoc.ejemplo.ms.administracion.archivos.controller;
 
-import java.io.IOException;
-
+import cl.duoc.ejemplo.ms.administracion.archivos.service.S3Service;
+import io.awspring.cloud.s3.S3Resource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.bind.annotation.*;
 
-import cl.duoc.ejemplo.ms.administracion.archivos.service.S3Service;
-import io.awspring.cloud.s3.S3Resource;
+import java.io.IOException;
 
 @RestController
-@RequestMapping("/s3")
+@RequestMapping("/guias")
 public class S3Controller {
 
     @Autowired
     private S3Service s3Service;
 
-    // 1. POST para subir archivo
-    @PostMapping("/{bucketName}/object")
-    public ResponseEntity<String> uploadObject(
-            @PathVariable String bucketName,
-            @RequestParam("file") MultipartFile file) {
-        
+    // Endpoint 1: Crear guía en EFS temporal
+    @PostMapping("/generar")
+    public ResponseEntity<String> generarGuiaTemporal(
+            @RequestParam String transportista,
+            @RequestParam String idGuia,
+            @RequestParam String contenido) {
         try {
-            String key = file.getOriginalFilename();
-            String response = s3Service.uploadFile(bucketName, key, file);
-            return ResponseEntity.ok(response);
+            String path = s3Service.crearGuiaEnEFS(transportista, idGuia, contenido);
+            return ResponseEntity.ok("Guia generada en EFS: " + path);
         } catch (IOException e) {
-            return ResponseEntity.internalServerError().body("Error al subir: " + e.getMessage());
+            return ResponseEntity.internalServerError().body("Error en EFS: " + e.getMessage());
         }
     }
 
-    // 2. GET para descargar archivo
-    @GetMapping("/{bucketName}/object")
-    public ResponseEntity<Resource> downloadObject(
-            @PathVariable String bucketName,
-            @RequestParam("key") String key) throws IOException {
-        
-        S3Resource s3Resource = s3Service.downloadFile(bucketName, key);
-        
-        return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + s3Resource.getFilename() + "\"")
-                .body(new InputStreamResource(s3Resource.getInputStream()));
+    // Endpoint 2: Subir a S3 (Mueve de EFS a S3)
+    @PostMapping("/subirS3")
+    public ResponseEntity<String> subirGuiaAS3(
+            @RequestParam String bucketName,
+            @RequestParam String transportista,
+            @RequestParam String idGuia) {
+        try {
+            String s3Key = s3Service.subirGuiaAS3(bucketName, transportista, idGuia);
+            return ResponseEntity.ok("Guia subida exitosamente a S3. Ruta: " + s3Key);
+        } catch (IOException e) {
+            return ResponseEntity.internalServerError().body("Error subiendo a S3: " + e.getMessage());
+        }
     }
 
-    // 3. DELETE para borrar archivo
-    @DeleteMapping("/{bucketName}/object")
-    public ResponseEntity<String> deleteObject(
-            @PathVariable String bucketName,
-            @RequestParam("key") String key) {
-        
-        String response = s3Service.deleteFile(bucketName, key);
-        return ResponseEntity.ok(response);
+    // Endpoint 3: Descargar de S3
+    @GetMapping("/descargar")
+    public ResponseEntity<Resource> descargarGuia(
+            @RequestParam String bucketName,
+            @RequestParam String s3Key) {
+        try {
+            S3Resource s3Resource = s3Service.descargarDeS3(bucketName, s3Key);
+            return ResponseEntity.ok()
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + s3Resource.getFilename() + "\"")
+                    .body(new InputStreamResource(s3Resource.getInputStream()));
+        } catch (IOException e) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    // Endpoint 4: Eliminar de S3
+    @DeleteMapping("/eliminar")
+    public ResponseEntity<String> eliminarGuia(
+            @RequestParam String bucketName,
+            @RequestParam String s3Key) {
+        s3Service.eliminarDeS3(bucketName, s3Key);
+        return ResponseEntity.ok("Guia eliminada de S3: " + s3Key);
     }
 }
